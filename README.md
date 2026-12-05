@@ -143,10 +143,12 @@ One request per line, one reply per line.
 | `hud` | client render thread | optional `show` (default `true`) | `{"ok":true,"hudVisible":false}` |
 | `input` | client render thread | optional `enabled` (default `true`) | `{"ok":true,"inputEnabled":true}` |
 | `pause` | client render thread | optional `enabled` (default `true`) | `{"ok":true,"pauseOnLostFocus":true}` |
-| `screen` | client render thread | optional `open` | `{"ok":true,"screen":"...","title":"...","width":480,"height":270,"widgets":[...],"widgetsComplete":true}` |
+| `screen` | client render thread | optional `open`, `filter`, `slots` | `{"ok":true,"screen":"...","title":"...","width":480,"height":270,"widgets":[...],"widgetsComplete":true}`. With `slots` on a container screen, also `"slots":[{"index":36,"x":109,"y":84,"active":true,"item":"minecraft:stone","count":64,"container":"...","containerSlot":0}],"carried":{"item":null,"count":0}` - x/y are click points in the same GUI space |
 | `cursor` | client render thread | `x`, `y` (GUI-scaled) | `{"ok":true,"x":167,"y":144,"rawX":668,"rawY":576}` |
 | `use` | Right-click: use the held item. The only way to OPEN a GUI - `click` drives one that is already up. Names what was in hand, so an empty slot is distinguishable from an item that opened nothing, and waits for the screen because a container's arrives a tick later |
-| `click` | client render thread | `x`, `y`, optional `button` | `{"ok":true,"onPress":true,"onRelease":false,"handled":true,"screenBefore":"...","screen":"...","changedScreen":false}` |
+| `click` | client render thread | `x`, `y`, optional `button`, `modifiers` (GLFW bits: 1 Shift, 2 Control, 4 Alt) | `{"ok":true,"onPress":true,"onRelease":false,"handled":true,"screenBefore":"...","screen":"...","changedScreen":false,"modifiers":1}`. Container screens read Shift from the click itself, so `modifiers: 1` is a real Shift-click |
+| `type` | client render thread | `text` | `{"ok":true,"typed":9,"handled":9,"screen":"..."}` - types into the focused text box (click it first); `key` cannot, text boxes read characters, not key presses |
+| `key` | client render thread | `name`, optional `holdTicks`, `check`, `state` (`"down"` / `"up"`) | `{"ok":true,"key":"key.keyboard.left.shift","boundTo":[...],"pressed":true,"heldTicks":0}`. `state` presses and leaves the key down, or releases it: the bridge answers one request at a time, so act with a key held as down, other verbs, up |
 | `look` | client render thread | none | `{"ok":true,"camera":{"pos":[-5.5,72.62,-0.5],"yaw":0.0,"pitch":90.0,"fov":70.0,"detached":false,"entity":"minecraft:player"},"hit":{"type":"block","at":[...],"distance":1.62,"pos":[-6,70,-1],"face":"up","inside":false,"block":"minecraft:oak_stairs[facing=east,half=top,...]"}}` |
 | `stop` | either | none | `{"ok":true,"quits":true}` - closes the world, and on a client quits the game |
 

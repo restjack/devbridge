@@ -73,6 +73,18 @@ final class Keys {
      */
     static JsonObject press(String name, Integer holdTicks, boolean checkOnly)
             throws Exception {
+        return press(name, holdTicks, checkOnly, null);
+    }
+
+    /**
+     * {@code state} "down" presses and leaves the key down, "up" releases it; null is the usual
+     * press-and-release. <b>Down and up are separate requests because the bridge serves one
+     * request at a time</b>: a long hold blocks every other verb until it ends, so "screenshot while
+     * Shift is held" (Jade's details, a sneaking pose) cannot be a hold. A key left down stays down
+     * until somebody sends "up"; the caller owns that, the same way a person owns their finger.
+     */
+    static JsonObject press(String name, Integer holdTicks, boolean checkOnly, String state)
+            throws Exception {
         InputConstants.Key key;
         try {
             key = InputConstants.getKey(expand(name));
@@ -90,13 +102,16 @@ final class Keys {
                 mappings.add(id);
             }
             bound.add("boundTo", mappings);
-            if (!checkOnly) {
+            if (!checkOnly && !"up".equals(state)) {
                 press(client, key, GLFW_PRESS);
+            }
+            if ("up".equals(state)) {
+                press(client, key, GLFW_RELEASE);
             }
             return bound;
         });
 
-        if (!checkOnly) {
+        if (!checkOnly && state == null) {
             // RELEASED IN A FINALLY, the same shape Mining uses for stopDestroyBlock and for the
             // same reason. A key left logically down stays down for the rest of the run: every
             // mapping on it reads isDown() true forever, and there is no verb to undo it. An
@@ -118,6 +133,9 @@ final class Keys {
         reply.addProperty("key", key.getName());
         reply.addProperty("heldTicks", checkOnly ? 0 : hold);
         reply.addProperty("pressed", !checkOnly);
+        if (state != null) {
+            reply.addProperty("state", state);
+        }
         return reply;
     }
 

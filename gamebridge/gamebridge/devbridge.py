@@ -126,7 +126,7 @@ class DevBridge:
         """
         return self.request(verb="pause", enabled=enabled)
 
-    def screen(self, open: bool | None = None, filter: str | None = None) -> dict:
+    def screen(self, open: bool | None = None, filter: str | None = None, slots: bool = False) -> dict:
         """What GUI is open, or open the inventory / close what is open.
 
         The reply carries the screen's width and height in GUI-scaled coordinates, which is the
@@ -142,7 +142,8 @@ class DevBridge:
         """
         return self.request(verb="screen",
                             **({} if open is None else {"open": open}),
-                            **({} if filter is None else {"filter": filter}))
+                            **({} if filter is None else {"filter": filter}),
+                            **({"slots": True} if slots else {}))
 
     def look(self) -> dict:
         """Where the camera is, and what the crosshair is on.
@@ -161,17 +162,32 @@ class DevBridge:
         """Move the pointer. This is what makes a tooltip render."""
         return self.request(verb="cursor", x=x, y=y)
 
-    def click(self, x: float, y: float, button: int = 0) -> dict:
+    def click(self, x: float, y: float, button: int = 0, modifiers: int = 0) -> dict:
         """Press and release at a point.
 
         `onPress` and `onRelease` are what the screen returned for each half. Do not gate on them:
         screens over-report (a creative inventory answers clicks on empty background) and
         under-report (an FTB Quests tab switches chapters while returning false). `changedScreen`
         is an observable consequence and a better signal; a screenshot is better still.
-        """
-        return self.request(verb="click", x=x, y=y, button=button)
 
-    def key(self, name: str, hold_ticks: int | None = None, check: bool = False) -> dict:
+        `modifiers` is GLFW's bit set (1 Shift, 2 Control, 4 Alt), sent with the click itself: a
+        container screen reads Shift from the click event, so modifiers=1 is a real Shift-click.
+        """
+        payload: dict = {"verb": "click", "x": x, "y": y, "button": button}
+        if modifiers:
+            payload["modifiers"] = modifiers
+        return self.request(**payload)
+
+    def type(self, text: str) -> dict:
+        """Type text into the open screen (a focused text box), one character at a time.
+
+        `key` cannot do this: text boxes read typed characters, not key presses. Click the box
+        first so it has focus. Returns `typed` and `handled` (characters the screen accepted).
+        """
+        return self.request(verb="type", text=text)
+
+    def key(self, name: str, hold_ticks: int | None = None, check: bool = False,
+            state: str | None = None) -> dict:
         """Press a key, the way vanilla's own keyboard handler does.
 
         The last input a mod could ship and not test. `cmd` reaches the server, `click` drives a GUI
@@ -187,8 +203,12 @@ class DevBridge:
         """
         # holdTicks is OMITTED rather than sent as null, this client's convention throughout: a
         # null makes has() true on the other side while the value is JsonNull, and getAsInt throws.
+        # state "down" / "up": press and leave down, or release. The bridge answers one request at
+        # a time, so a hold blocks everything else; down + other verbs + up is how to act with a
+        # key held (a screenshot with Shift down).
         return self.request(verb="key", name=name, check=check,
-                            **({} if hold_ticks is None else {"holdTicks": hold_ticks}))
+                            **({} if hold_ticks is None else {"holdTicks": hold_ticks}),
+                            **({} if state is None else {"state": state}))
 
     def mine(self, timeout_ms: int | None = None) -> dict:
         """Hold left mouse on whatever the crosshair is on, until it breaks or the time runs out.

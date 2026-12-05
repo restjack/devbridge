@@ -70,12 +70,12 @@ final class ClientHandlers {
         return InputLock.set(enabled);
     }
 
-    static JsonObject screen(MinecraftServer server, Boolean open, String filter)
+    static JsonObject screen(MinecraftServer server, Boolean open, String filter, boolean slots)
             throws Exception {
         if (!available(server)) {
             return Handlers.error("no client on this side: there are no screens on a server");
         }
-        return open == null ? ScreenDriver.describe(filter) : ScreenDriver.set(open);
+        return open == null ? ScreenDriver.describe(filter, slots) : ScreenDriver.set(open);
     }
 
     static JsonObject cursor(MinecraftServer server, double x, double y) throws Exception {
@@ -85,12 +85,19 @@ final class ClientHandlers {
         return ScreenDriver.cursor(x, y);
     }
 
-    static JsonObject click(MinecraftServer server, double x, double y, int button)
+    static JsonObject click(MinecraftServer server, double x, double y, int button, int modifiers)
             throws Exception {
         if (!available(server)) {
             return Handlers.error("no client on this side: there is nothing to click");
         }
-        return ScreenDriver.click(x, y, button);
+        return ScreenDriver.click(x, y, button, modifiers);
+    }
+
+    static JsonObject type(MinecraftServer server, String text) throws Exception {
+        if (!available(server)) {
+            return Handlers.error("no client on this side: there is no screen to type into");
+        }
+        return ScreenDriver.type(text);
     }
 
     static JsonObject use(MinecraftServer server, boolean offhand, String target, Integer waitMs)
@@ -113,13 +120,13 @@ final class ClientHandlers {
     }
 
     static JsonObject key(MinecraftServer server, String name, Integer holdTicks,
-                          boolean checkOnly) throws Exception {
+                          boolean checkOnly, String state) throws Exception {
         if (!available(server)) {
             return Handlers.error("no client on this side: a dedicated server has no keyboard. A "
                 + "keybind is a client thing by definition - what it triggers may reach the server, "
                 + "but the press cannot start there.");
         }
-        return Keys.press(name, holdTicks, checkOnly);
+        return Keys.press(name, holdTicks, checkOnly, state);
     }
 
     static JsonObject look(MinecraftServer server) throws Exception {

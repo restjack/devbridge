@@ -85,12 +85,17 @@ final class Handlers {
                 !request.has("enabled") || request.get("enabled").getAsBoolean());
             case "screen" -> ClientHandlers.screen(server,
                 request.has("open") ? request.get("open").getAsBoolean() : null,
-                request.has("filter") ? request.get("filter").getAsString() : null);
+                request.has("filter") ? request.get("filter").getAsString() : null,
+                request.has("slots") && request.get("slots").getAsBoolean());
             case "cursor" -> ClientHandlers.cursor(server,
                 request.get("x").getAsDouble(), request.get("y").getAsDouble());
             case "click" -> ClientHandlers.click(server,
                 request.get("x").getAsDouble(), request.get("y").getAsDouble(),
-                request.has("button") ? request.get("button").getAsInt() : 0);
+                request.has("button") ? request.get("button").getAsInt() : 0,
+                // GLFW modifier bits: 1 Shift, 2 Control, 4 Alt. Container screens read Shift from
+                // the click event itself, so this is what makes a Shift-click a quick move.
+                request.has("modifiers") ? request.get("modifiers").getAsInt() : 0);
+            case "type" -> ClientHandlers.type(server, request.get("text").getAsString());
             case "use" -> ClientHandlers.use(server,
                 request.has("offhand") && request.get("offhand").getAsBoolean(),
                 request.has("target") ? request.get("target").getAsString() : "auto",
@@ -105,7 +110,9 @@ final class Handlers {
                 request.get("name").getAsString(),
                 request.has("holdTicks") && !request.get("holdTicks").isJsonNull()
                     ? request.get("holdTicks").getAsInt() : null,
-                request.has("check") && request.get("check").getAsBoolean());
+                request.has("check") && request.get("check").getAsBoolean(),
+                request.has("state") && !request.get("state").isJsonNull()
+                    ? request.get("state").getAsString() : null);
             case "look" -> ClientHandlers.look(server);
             case "stop" -> stop(server);
             // An unknown verb fails loudly. Silently accepting a typo is the worst outcome for a

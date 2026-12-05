@@ -314,7 +314,7 @@ def cmd_screen(args) -> int:
         sys.exit("--devbridge required: screens are a client thing and RCON talks to a server")
     with connect(args) as bridge:
         reply = bridge.screen({"open": True, "close": False}.get(args.state),
-                              filter=args.filter)
+                              filter=args.filter, slots=args.slots)
     if getattr(args, "json", False):
         emit(args, reply)
     else:
@@ -322,6 +322,15 @@ def cmd_screen(args) -> int:
             if key in reply:
                 print(f"{key}: {reply[key]}")
         print_widgets(reply)
+        for slot in reply.get("slots") or []:
+            if slot.get("item") or args.filter is None:
+                print(f"slot {slot['index']:3} at {slot['x']},{slot['y']}"
+                      f"{'' if slot.get('active') else ' (inactive)'}: "
+                      f"{slot.get('item') or 'empty'} x{slot.get('count', 0)}"
+                      f"  [{slot.get('container')} {slot.get('containerSlot')}]")
+        if "carried" in reply:
+            c = reply["carried"]
+            print(f"carried: {c.get('item') or 'nothing'} x{c.get('count', 0)}")
     return 0
 
 
@@ -473,7 +482,8 @@ def cmd_key(args) -> int:
         sys.exit("--devbridge required: a keyboard is a client thing")
 
     with connect(args) as bridge:
-        reply = bridge.key(args.name, hold_ticks=args.hold_ticks, check=args.check)
+        reply = bridge.key(args.name, hold_ticks=args.hold_ticks, check=args.check,
+                           state="down" if args.down else "up" if args.up else None)
 
     bound = reply.get("boundTo") or []
     verb = "pressed" if reply.get("pressed") else "checked"
@@ -532,7 +542,7 @@ def cmd_click(args) -> int:
             if not getattr(args, "json", False):
                 print(f"{widget['text']!r} ({widget['type']}) at {args.x},{args.y}"
                       + ("" if widget.get("active", True) else " - INACTIVE, it may ignore this"))
-        reply = bridge.click(args.x, args.y, args.button)
+        reply = bridge.click(args.x, args.y, args.button, modifiers=1 if args.shift else 0)
         if widget is not None:
             # What a label resolved to, in the reply rather than only in the printed line. A --json
             # caller otherwise has no record of which widget it hit, which is the one thing worth
@@ -552,6 +562,16 @@ def cmd_click(args) -> int:
     taken = ", ".join(detail) if detail else "nothing reported"
     changed = f", screen -> {(reply.get('screen') or 'None').split('.')[-1]}" if reply.get("changedScreen") else ""
     emit(args, reply, f"click sent ({taken}{changed}); verify with screen or shot")
+    return 0
+
+
+def cmd_type(args) -> int:
+    """Type text into the open screen's focused text box."""
+    if args.devbridge is None:
+        sys.exit("--devbridge required: typing is a client thing")
+    with connect(args) as bridge:
+        reply = bridge.type(args.text)
+    emit(args, reply, f"typed {reply.get('typed')} characters, {reply.get('handled')} taken")
     return 0
 
 
@@ -1028,6 +1048,9 @@ def main(argv: list[str] | None = None) -> int:
                           "caps at 200 widgets but the WALK does not, so a filter reaches things a "
                           "full dump truncates away - on a long screen, 'not in the first 200' "
                           "otherwise reads as 'not there'")
+    scr.add_argument("--slots", action="store_true",
+                     help="on a container screen, also list every slot: index, click point, item, "
+                          "count, whether it is active, and the item on the cursor (carried)")
     scr.set_defaults(func=cmd_screen)
 
     lk = subs.add_parser("look", help="where the camera is and what the crosshair is on "
@@ -1047,7 +1070,15 @@ def main(argv: list[str] | None = None) -> int:
                           "Case-insensitive, and a unique substring is enough. Survives a resize or "
                           "a GUI scale change, which a coordinate does not")
     clk.add_argument("--button", type=int, default=0, help="0 left, 1 right, 2 middle")
+    clk.add_argument("--shift", action="store_true",
+                     help="Shift-click: sends the Shift modifier with the click, which is what a "
+                          "container screen reads for a quick move")
     clk.set_defaults(func=cmd_click)
+
+    typ = subs.add_parser("type", help="type text into the open screen's focused text box "
+                                       "(devbridge only)")
+    typ.add_argument("text")
+    typ.set_defaults(func=cmd_type)
 
     use = subs.add_parser("use", help="right-click: use the held item, which is how a GUI is opened")
     use.add_argument("--offhand", action="store_true", help="use the off hand")
@@ -1085,6 +1116,12 @@ def main(argv: list[str] | None = None) -> int:
     key.add_argument("--hold-ticks", type=int, default=None,
                      help="hold it down this many ticks before releasing; omit for a tap, which is "
                           "what a binding read with consumeClick wants")
+    held = key.add_mutually_exclusive_group()
+    held.add_argument("--down", action="store_true",
+                      help="press and LEAVE it down (send --up later). The bridge answers one "
+                           "request at a time, so --hold-ticks blocks every other verb; use "
+                           "--down, then e.g. shot, then --up, to act with a key held")
+    held.add_argument("--up", action="store_true", help="release a key left down with --down")
     key.set_defaults(func=cmd_key)
 
     ps = subs.add_parser("ps", help="what has been launched, and whether it is still running")

@@ -12,9 +12,14 @@ import net.minecraft.client.gui.components.events.ContainerEventHandler;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
 import org.lwjgl.glfw.GLFW;
 
 /**
@@ -78,7 +83,7 @@ final class ScreenDriver {
      * centre from here can be handed straight back without conversion. That was worth stating: the
      * space was previously only inferable from the reported width and height.
      */
-    static JsonObject describe(String filter) throws Exception {
+    static JsonObject describe(String filter, boolean slots) throws Exception {
         return onClient(client -> {
             JsonObject reply = Handlers.ok();
             Screen screen = client.screen;
@@ -95,6 +100,9 @@ final class ScreenDriver {
             boolean complete = collect(screen, widgets, 0, filter);
             reply.add("widgets", widgets);
             reply.addProperty("widgetsComplete", complete);
+            if (slots && screen instanceof AbstractContainerScreen<?> container) {
+                addSlots(container, reply);
+            }
             return reply;
         });
     }
@@ -221,6 +229,79 @@ final class ScreenDriver {
     }
 
     /**
+     * Every slot of a container screen, with a click point in the same GUI space {@code click} takes.
+     *
+     * <p><b>Slots are not widgets</b>, so the widget walk never sees them, and a script that wants
+     * "the third hotbar slot" otherwise measures it off a screenshot. The point is the slot's own
+     * position plus the screen's left and top, which is exactly what vanilla's hover test adds, so
+     * a reported centre is a point the screen itself calls that slot. Modular GUIs that move slots
+     * around keep {@code Slot.x}/{@code y} current for the same reason (their hover test reads them).
+     *
+     * <p>{@code active} is the slot's own {@code isActive()}: a scrolled-away or hidden slot takes no
+     * clicks, and clicking its point hits whatever is drawn there instead. The item on the cursor is
+     * reported as {@code carried}, because a pick-up is only checkable if you can see what was picked.
+     */
+    private static void addSlots(AbstractContainerScreen<?> screen, JsonObject reply) {
+        JsonArray out = new JsonArray();
+        int left = screen.getLeftPos();
+        int top = screen.getTopPos();
+        for (Slot slot : screen.getMenu().slots) {
+            JsonObject json = new JsonObject();
+            json.addProperty("index", slot.index);
+            json.addProperty("container", shortName(slot.container.getClass()));
+            json.addProperty("containerSlot", slot.getContainerSlot());
+            json.addProperty("x", left + slot.x + 8);
+            json.addProperty("y", top + slot.y + 8);
+            boolean active;
+            try {
+                active = slot.isActive();
+            } catch (Throwable t) {
+                active = false;
+            }
+            json.addProperty("active", active);
+            stack(json, slot.getItem());
+            out.add(json);
+        }
+        reply.add("slots", out);
+        JsonObject carried = new JsonObject();
+        stack(carried, screen.getMenu().getCarried());
+        reply.add("carried", carried);
+    }
+
+    private static void stack(JsonObject json, ItemStack stack) {
+        json.addProperty("item", stack.isEmpty() ? null
+            : BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+        json.addProperty("count", stack.isEmpty() ? 0 : stack.getCount());
+    }
+
+    /**
+     * Type text into the open screen, one character at a time, the way GLFW's character callback
+     * does it. Key presses alone never type: a text box reads {@code charTyped}, not
+     * {@code keyPressed}, so {@code key} can press Enter but cannot fill a search box. The box has to
+     * have focus already - click it first - the same as for a person.
+     */
+    static JsonObject type(String text) throws Exception {
+        return onClient(client -> {
+            Screen screen = client.screen;
+            if (screen == null) {
+                return Handlers.error("no screen is open, so there is nothing to type into");
+            }
+            int handled = 0;
+            int[] points = text.codePoints().toArray();
+            for (int point : points) {
+                if (screen.charTyped(new CharacterEvent(point))) {
+                    handled++;
+                }
+            }
+            JsonObject reply = Handlers.ok();
+            reply.addProperty("typed", points.length);
+            reply.addProperty("handled", handled);
+            reply.addProperty("screen", screen.getClass().getName());
+            return reply;
+        });
+    }
+
+    /**
      * Open the player's inventory, or close whatever is open.
      *
      * <p>Only the inventory, deliberately. Opening a named screen from another mod means knowing its
@@ -308,14 +389,14 @@ final class ScreenDriver {
      * poll {@code screen}, or take a picture - which is the only thing that actually observes the
      * consequence.
      */
-    static JsonObject click(double x, double y, int button) throws Exception {
+    static JsonObject click(double x, double y, int button, int modifiers) throws Exception {
         return onClient(client -> {
             Screen screen = client.screen;
             if (screen == null) {
                 return Handlers.error("no screen is open, so there is nothing to click");
             }
             String before = screen.getClass().getName();
-            MouseButtonEvent event = new MouseButtonEvent(x, y, new MouseButtonInfo(button, 0));
+            MouseButtonEvent event = new MouseButtonEvent(x, y, new MouseButtonInfo(button, modifiers));
             screen.mouseMoved(x, y);
             boolean onPress = screen.mouseClicked(event, false);
             boolean onRelease = screen.mouseReleased(event);
@@ -328,6 +409,7 @@ final class ScreenDriver {
             reply.addProperty("screenBefore", before);
             reply.addProperty("screen", after);
             reply.addProperty("changedScreen", !before.equals(after));
+            reply.addProperty("modifiers", modifiers);
             return reply;
         });
     }
