@@ -347,6 +347,11 @@ final class ScreenDriver {
             double rawX = x * window.getScreenWidth() / window.getGuiScaledWidth();
             double rawY = y * window.getScreenHeight() / window.getGuiScaledHeight();
             GLFW.glfwSetCursorPos(window.handle(), rawX, rawY);
+            // GLFW ignores glfwSetCursorPos when the window does not have input focus, so the
+            // game never hears about the move and keeps the old pointer. Screens that take hover
+            // from the pointer (Brandon's Core, slot hover for number keys) then miss every click
+            // until focus comes back. Deliver the move the way GLFW's own callback does.
+            client.mouseHandler.onMove(window.handle(), rawX, rawY);
             screen.mouseMoved(x, y);
 
             JsonObject reply = Handlers.ok();
@@ -354,6 +359,11 @@ final class ScreenDriver {
             reply.addProperty("y", y);
             reply.addProperty("rawX", rawX);
             reply.addProperty("rawY", rawY);
+            // Where the game now thinks the pointer is, and whether the window has focus: a caller
+            // can check the move landed instead of trusting it.
+            reply.addProperty("pointerX", client.mouseHandler.getScaledXPos(window));
+            reply.addProperty("pointerY", client.mouseHandler.getScaledYPos(window));
+            reply.addProperty("focused", client.isWindowActive());
             return reply;
         });
     }
