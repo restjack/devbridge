@@ -550,7 +550,7 @@ def cmd_click(args) -> int:
     if reply.get("onRelease"):
         detail.append("release")
     taken = ", ".join(detail) if detail else "nothing reported"
-    changed = f", screen -> {reply['screen'].split('.')[-1]}" if reply.get("changedScreen") else ""
+    changed = f", screen -> {(reply.get('screen') or 'None').split('.')[-1]}" if reply.get("changedScreen") else ""
     emit(args, reply, f"click sent ({taken}{changed}); verify with screen or shot")
     return 0
 
